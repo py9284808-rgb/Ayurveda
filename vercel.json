@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "backend/src/main/resources/static",
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "https://ayurvedacare.onrender.com/api/$1"
+    }
+  ]
+}
