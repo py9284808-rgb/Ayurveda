@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 250" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#09090b"/>
+      <stop offset="100%" stop-color="#27272a"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="100%" stop-color="#eab308"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#bg)"/>
+  <!-- Mountain silhouette -->
+  <polygon points="120,130 180,60 240,130" fill="#3f3f46" opacity="0.4"/>
+  <polygon points="170,130 220,70 270,130" fill="#52525b" opacity="0.3"/>
+  <circle cx="200" cy="115" r="70" fill="none" stroke="#eab308" stroke-width="1.5" stroke-dasharray="6 3" opacity="0.3"/>
+  <!-- Pure Shilajit Resin Jar -->
+  <g transform="translate(160, 65)" filter="url(#shadow)">
+    <!-- Dark Glass Jar -->
+    <rect x="20" y="35" width="40" height="45" rx="5" fill="#18181b" stroke="#eab308" stroke-width="1.5"/>
+    <!-- Lid -->
+    <rect x="18" y="27" width="44" height="8" rx="3" fill="url(#gold)"/>
+    <!-- Black Mineral Resin Droplet -->
+    <path d="M 40,48 C 40,48 48,60 48,65 C 48,69 44,72 40,72 C 36,72 32,69 32,65 C 32,60 40,48 40,48 Z" fill="#09090b" stroke="#a1a1aa" stroke-width="0.7"/>
+  </g>
+  <text x="200" y="208" text-anchor="middle" fill="#fef08a" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="700" letter-spacing="1.5">HIMALAYAN SHILAJIT</text>
+  <text x="200" y="226" text-anchor="middle" fill="#fef9c3" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="500">GRADE-A WILDCRAFTED RESIN</text>
+</svg>

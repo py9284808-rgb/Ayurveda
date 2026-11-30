@@ -1,0 +1,29 @@
+server:
+  port: ${PORT:8080}
+
+spring:
+  application:
+    name: ayurvedacare-backend
+  datasource:
+    url: ${DB_URL:jdbc:sqlite:ayurvedacare.db}
+    driver-class-name: org.sqlite.JDBC
+  jpa:
+    database-platform: org.hibernate.community.dialect.SQLiteDialect
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+
+jwt:
+  secret: ${JWT_SECRET:9vB6q7Z1uY3wE5rT8yU2iO4pA6sD8fG0hJ2kL4zX6cV8bN0mQ2wE4rT6yU8iO0pA}
+  expiration-ms: ${JWT_EXPIRATION_MS:86400000} # 24 hours
+
+cors:
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:*}
+
+logging:
+  level:
+    com.ayurvedacare: INFO
+    org.springframework.security: WARN

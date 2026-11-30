@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en" ng-app="ayurvedaApp">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AyurvedaCare - Multi-Tenant AI-Augmented E-Commerce</title>
+  <!-- Tailwind CSS & FontAwesome -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="/styles.css">
+  <!-- AngularJS -->
+  <script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular.min.js"></script>
+  <script src="/app.js"></script>
+</head>
+<body ng-controller="MainController" class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Toast Notification -->
+  <div ng-if="toast" class="fixed top-4 right-4 z-50 px-5 py-3 rounded-lg shadow-xl text-white font-medium flex items-center gap-3 transition-all"
+       ng-class="{'bg-emerald-700': toast.type === 'success', 'bg-rose-700': toast.type === 'error', 'bg-slate-800': toast.type === 'info'}">
+    <i class="fa-solid" ng-class="{'fa-check-circle': toast.type === 'success', 'fa-triangle-exclamation': toast.type === 'error', 'fa-circle-info': toast.type === 'info'}"></i>
+    <span>{{ toast.msg }}</span>
+  </div>
+
+  <!-- Header / Navigation Bar -->
+  <header class="bg-emerald-950 text-white sticky top-0 z-40 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
+      
+      <!-- Brand & Tenant Switcher -->
+      <div class="flex items-center gap-4">
+        <a href="#" ng-click="currentView = 'storefront'" class="flex items-center gap-2 text-xl font-bold tracking-tight text-emerald-200">
+          <i class="fa-solid fa-leaf text-emerald-400"></i>
+          <span>AyurvedaCare</span>
+        </a>
+
+        <!-- Storefront Dropdown (FR-07) -->
+        <div class="hidden sm:flex items-center gap-2 bg-emerald-900/60 px-3 py-1.5 rounded-lg border border-emerald-800 text-xs">
+          <span class="text-emerald-400 font-semibold"><i class="fa-solid fa-shop mr-1"></i> Storefront:</span>
+          <select class="bg-transparent text-emerald-100 font-medium focus:outline-none cursor-pointer"
+                  ng-model="activeStore"
+                  ng-options="s.name for s in stores track by s.id"
+                  ng-change="selectStore(activeStore)">
+          </select>
+        </div>
+      </div>
+
+      <!-- Navigation Links & Actions -->
+      <nav class="flex items-center gap-3 text-sm">
+        <button ng-click="currentView = 'storefront'"
+                class="px-3 py-1.5 rounded hover:bg-emerald-900/80 transition"
+                ng-class="{'bg-emerald-900 font-bold text-emerald-300': currentView === 'storefront'}">
+          <i class="fa-solid fa-store mr-1"></i> Catalog
+        </button>
+
+        <button ng-if="currentUser" ng-click="currentView = 'my-orders'; loadCustomerOrders()"
+                class="px-3 py-1.5 rounded hover:bg-emerald-900/80 transition"
+                ng-class="{'bg-emerald-900 font-bold text-emerald-300': currentView === 'my-orders'}">
+          <i class="fa-solid fa-box-open mr-1"></i> My Orders
+        </button>
+
+        <!-- Merchant Console Link -->
+        <button ng-if="currentUser && (currentUser.role === 'BUSINESS_OWNER' || currentUser.role === 'PLATFORM_ADMIN')"
+                ng-click="currentView = 'merchant'; loadMerchantData()"
+                class="px-3 py-1.5 rounded bg-amber-700/80 hover:bg-amber-700 text-amber-100 font-medium transition">
+          <i class="fa-solid fa-chart-line mr-1"></i> Merchant Console
+        </button>
+
+        <!-- Platform Admin Link -->
+        <button ng-if="currentUser && currentUser.role === 'PLATFORM_ADMIN'"
+                ng-click="currentView = 'admin'; loadAdminData()"
+                class="px-3 py-1.5 rounded bg-purple-800/80 hover:bg-purple-800 text-purple-100 font-medium transition">
+          <i class="fa-solid fa-shield-halved mr-1"></i> Admin Portal
+        </button>
+
+        <!-- Cart Button (FR-15, FR-16) -->
+        <button ng-click="currentView = 'cart'"
+                class="relative px-3 py-1.5 rounded bg-emerald-900 hover:bg-emerald-800 border border-emerald-700 transition">
+          <i class="fa-solid fa-cart-shopping text-emerald-300"></i>
+          <span class="ml-1 font-bold">{{ getCartCount() }}</span>
+        </button>
+
+        <!-- User Authentication -->
+        <div ng-if="!currentUser">
+          <button ng-click="showAuthModal = true"
+                  class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 rounded font-semibold transition">
+            Sign In
+          </button>
+        </div>
+        <div ng-if="currentUser" class="flex items-center gap-2 pl-2 border-l border-emerald-800">
+          <div class="text-right hidden md:block">
+            <div class="text-xs font-bold text-emerald-200">{{ currentUser.name }}</div>
+            <div class="text-[10px] text-emerald-400 font-mono">{{ currentUser.role }}</div>
+          </div>
+          <button ng-click="logout()" title="Logout"
+                  class="p-1.5 text-emerald-300 hover:text-rose-400 transition">
+            <i class="fa-solid fa-arrow-right-from-bracket"></i>
+          </button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main View Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">
+
+    <!-- ==================================================================== -->
+    <!-- VIEW 1: STOREFRONT & CATALOG EXPLORATION                             -->
+    <!-- ==================================================================== -->
+    <div ng-if="currentView === 'storefront'" class="space-y-6">
+
+      <!-- Storefront Identity Banner (FR-07, FR-08) -->
+      <div class="bg-gradient-to-r from-emerald-900 to-teal-950 text-white p-6 rounded-2xl shadow-sm border border-emerald-800 relative overflow-hidden">
+        <div class="max-w-3xl space-y-2 relative z-10">
+          <div class="inline-flex items-center gap-2 bg-emerald-800/80 px-2.5 py-0.5 rounded-full text-xs text-emerald-300 font-semibold uppercase tracking-wider">
+            <i class="fa-solid fa-certificate"></i> Verified Ayurvedic Dispensary
+          </div>
+          <h1 class="text-3xl font-bold tracking-tight">{{ activeStore.name }}</h1>
+          <p class="text-emerald-200 text-sm font-medium">{{ activeStore.tagline || activeStore.description }}</p>
+
+          <!-- Policies Strip -->
+          <div class="pt-3 flex flex-wrap gap-4 text-xs text-emerald-300">
+            <div><i class="fa-solid fa-truck-fast mr-1 text-emerald-400"></i> {{ activeStore.shippingPolicy }}</div>
+            <div><i class="fa-solid fa-rotate-left mr-1 text-emerald-400"></i> {{ activeStore.returnPolicy }}</div>
+          </div>
+        </div>
+
+        <!-- Statutory Notice Banner (Section 5.2 & FR-08) -->
+        <div class="mt-4 pt-3 border-t border-emerald-800/60 text-[11px] text-emerald-300/80 leading-relaxed">
+          <i class="fa-solid fa-triangle-exclamation text-amber-400 mr-1"></i>
+          <strong>Statutory Compliance Notice:</strong> {{ activeStore.disclaimerPolicy }}
+        </div>
+      </div>
+
+      <!-- Multi-Criteria Catalog Filter Bar (FR-09, FR-10) -->
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-4">
+        
+        <!-- Search Input -->
+        <div class="relative flex-1 min-w-[220px]">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-slate-400 text-sm"></i>
+          <input type="text"
+                 ng-model="filters.query"
+                 ng-change="loadStoreProducts()"
+                 placeholder="Search herbs, botanical ingredients, or ailments..."
+                 class="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-700 focus:outline-none">
+        </div>
+
+        <!-- Dosha Suitability Filter (FR-10) -->
+        <div class="flex items-center gap-2 text-xs">
+          <span class="font-bold text-slate-600">Dosha:</span>
+          <select ng-model="filters.dosha" ng-change="loadStoreProducts()"
+                  class="border border-slate-300 rounded-lg px-2 py-2 text-slate-700 bg-white focus:outline-none">
+            <option value="">All Doshas</option>
+            <option value="Vata">Vata</option>
+            <option value="Pitta">Pitta</option>
+            <option value="Kapha">Kapha</option>
+            <option value="Tridoshic">Tridoshic</option>
+          </select>
+        </div>
+
+        <!-- Classical Form Filter (Churna, Vati, Asava, Taila) (FR-10) -->
+        <div class="flex items-center gap-2 text-xs">
+          <span class="font-bold text-slate-600">Form:</span>
+          <select ng-model="filters.form" ng-change="loadStoreProducts()"
+                  class="border border-slate-300 rounded-lg px-2 py-2 text-slate-700 bg-white focus:outline-none">
+            <option value="">All Classical Forms</option>
+            <option value="Churna">Churna (Powder)</option>
+            <option value="Vati">Vati (Tablets)</option>
+            <option value="Asava">Asava (Fermented Tonic)</option>
+            <option value="Taila">Taila (Medicated Oil)</option>
+            <option value="Other">Other Formulations</option>
+          </select>
+        </div>
+
+        <button ng-click="filters = { query: '', category: '', dosha: '', form: '' }; loadStoreProducts()"
+                class="px-3 py-2 text-xs text-slate-600 hover:text-slate-900 border border-slate-300 rounded-lg">
+          Reset Filters
+        </button>
+      </div>
+
+      <!-- Product Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+        <div ng-repeat="p in products" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col hover:shadow-md transition">
+          
+          <!-- Image -->
+          <div class="h-44 bg-slate-900 relative overflow-hidden flex items-center justify-center">
+            <img ng-src="{{ getProductImage(p) }}"
+                 alt="" class="object-cover w-full h-full">
+
+            <!-- Form Badge -->
+            <span ng-if="p.classicalForm" class="absolute top-2 left-2 bg-emerald-950/90 text-emerald-200 text-[10px] font-bold px-2.5 py-0.5 rounded shadow-sm border border-emerald-800">
+              {{ p.classicalForm }}
+            </span>
+
+            <!-- Low Stock Badge (FR-33) -->
+            <span ng-if="p.stockQuantity > 0 && p.stockQuantity < 5" class="absolute top-2 right-2 bg-amber-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">
+              Only {{ p.stockQuantity }} left!
+            </span>
+            <span ng-if="p.stockQuantity <= 0" class="absolute top-2 right-2 bg-rose-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">
+              Out of Stock
+            </span>
+          </div>
+
+          <!-- Body -->
+          <div class="p-4 flex-1 flex flex-col justify-between space-y-3">
+            <div>
+              <div class="flex items-center justify-between text-xs text-slate-500 mb-1">
+                <span>{{ p.category }}</span>
+                <span ng-if="p.doshaSuitability" class="font-medium text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded">
+                  {{ p.doshaSuitability }}
+                </span>
+              </div>
+              <h3 class="font-bold text-slate-900 text-base leading-snug">{{ p.name }}</h3>
+              <p class="text-xs text-slate-600 line-clamp-2 mt-1">{{ p.description }}</p>
+              <div ng-if="p.botanicalIngredients" class="mt-2 text-[11px] text-slate-500 bg-slate-50 p-2 rounded border border-slate-100">
+                <strong>Botanicals:</strong> {{ p.botanicalIngredients }}
+              </div>
+            </div>
+
+            <!-- Price & Add Action -->
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+              <div>
+                <span class="text-lg font-extrabold text-emerald-950">₹{{ p.price }}</span>
+                <span class="text-[10px] text-slate-400 block">Inclusive of taxes</span>
+              </div>
+              <button ng-click="addToCart(p)"
+                      ng-disabled="p.stockQuantity <= 0"
+                      class="px-3.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition"
+                      ng-class="p.stockQuantity > 0 ? 'bg-emerald-800 hover:bg-emerald-700 text-white' : 'bg-slate-200 text-slate-400 cursor-not-allowed'">
+                <i class="fa-solid fa-bag-shopping"></i> Add to Cart
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div ng-if="products.length === 0" class="text-center py-12 bg-white rounded-xl border border-dashed border-slate-300">
+        <i class="fa-solid fa-mortar-pestle text-4xl text-slate-300 mb-3"></i>
+        <h4 class="font-bold text-slate-700">No formulations found</h4>
+        <p class="text-xs text-slate-500">Try adjusting your filters or search keywords.</p>
+      </div>
+    </div>
+
+    <!-- ==================================================================== -->
+    <!-- VIEW 2: SHOPPING CART & SINGLE-MERCHANT CHECKOUT                     -->
+    <!-- ==================================================================== -->
+    <div ng-if="currentView === 'cart'" class="space-y-6 max-w-4xl mx-auto">
+      <div class="flex items-center justify-between border-b pb-4">
+        <h2 class="text-2xl font-bold text-slate-900"><i class="fa-solid fa-basket-shopping text-emerald-800 mr-2"></i> Shopping Cart</h2>
+        <button ng-click="currentView = 'storefront'" class="text-sm text-emerald-800 hover:underline">
+          <i class="fa-solid fa-arrow-left mr-1"></i> Continue Browsing
+        </button>
+      </div>
+
+      <!-- Single-Merchant Cart Restriction Notice (FR-16) -->
+      <div class="bg-amber-50 border-l-4 border-amber-600 p-4 rounded-r-lg text-xs text-amber-900 flex items-start gap-3">
+        <i class="fa-solid fa-shield text-amber-600 text-base mt-0.5"></i>
+        <div>
+          <strong class="font-bold">Single-Merchant Transaction Guard (FR-16):</strong>
+          <span class="block mt-0.5">AyurvedaCare requires each order to be processed directly through a single Ayurvedic tenant to preserve dispensary formulation authenticity. Current Store: <strong>{{ cart.businessName || 'None selected' }}</strong>.</span>
+        </div>
+      </div>
+
+      <!-- Empty Cart State -->
+      <div ng-if="cart.items.length === 0 && !orderSuccess" class="text-center py-16 bg-white rounded-xl border border-slate-200">
+        <i class="fa-solid fa-cart-arrow-down text-5xl text-slate-300 mb-3"></i>
+        <h3 class="text-lg font-bold text-slate-800">Your cart is currently empty</h3>
+        <p class="text-xs text-slate-500 mb-4">Explore our authentic Ayurvedic dispensaries to add traditional remedies.</p>
+        <button ng-click="currentView = 'storefront'" class="px-4 py-2 bg-emerald-800 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700">
+          Browse Storefront
+        </button>
+      </div>
+
+      <!-- Cart Line Items -->
+      <div ng-if="cart.items.length > 0" class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- Items Table -->
+        <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-4">
+          <div ng-repeat="item in cart.items" class="flex items-center justify-between pb-4 border-b border-slate-100 last:border-b-0 last:pb-0">
+            <div class="flex-1 pr-3">
+              <h4 class="font-bold text-sm text-slate-900">{{ item.product.name }}</h4>
+              <div class="text-xs text-slate-500">₹{{ item.product.price }} each &bull; {{ item.product.classicalForm }}</div>
+            </div>
+
+            <!-- Quantity Modifier -->
+            <div class="flex items-center gap-2 border border-slate-300 rounded-lg px-2 py-1">
+              <button ng-click="updateCartQty(item, -1)" class="text-slate-500 hover:text-slate-900 px-1 font-bold">-</button>
+              <span class="text-xs font-bold w-6 text-center">{{ item.quantity }}</span>
+              <button ng-click="updateCartQty(item, 1)" class="text-slate-500 hover:text-slate-900 px-1 font-bold">+</button>
+            </div>
+
+            <div class="text-right pl-4">
+              <div class="font-extrabold text-sm text-emerald-950">₹{{ item.product.price * item.quantity }}</div>
+              <button ng-click="updateCartQty(item, -item.quantity)" class="text-[11px] text-rose-600 hover:underline">Remove</button>
+            </div>
+          </div>
+
+          <div class="pt-4 flex justify-between items-center text-xs text-slate-500">
+            <button ng-click="clearCart()" class="text-rose-600 hover:underline">Clear Entire Cart</button>
+            <span>Subtotal: <strong class="text-base text-slate-900 font-extrabold">₹{{ getCartTotal() }}</strong></span>
+          </div>
+        </div>
+
+        <!-- Checkout Form & Submission (FR-17 to FR-20) -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-4">
+          <h3 class="font-bold text-base text-slate-900 border-b pb-2">Delivery Details</h3>
+
+          <div class="space-y-3 text-xs">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Recipient Legal Name</label>
+              <input type="text" ng-model="checkoutForm.shippingName"
+                     placeholder="e.g., Priya Sharma"
+                     class="w-full border border-slate-300 rounded px-2.5 py-1.5 focus:ring-1 focus:ring-emerald-700 focus:outline-none">
+            </div>
+
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Delivery Address</label>
+              <textarea ng-model="checkoutForm.shippingAddress" rows="2"
+                        placeholder="Complete postal address with PIN code"
+                        class="w-full border border-slate-300 rounded px-2.5 py-1.5 focus:ring-1 focus:ring-emerald-700 focus:outline-none"></textarea>
+            </div>
+
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Contact Phone</label>
+              <input type="text" ng-model="checkoutForm.shippingPhone"
+                     placeholder="+91-9876543210"
+                     class="w-full border border-slate-300 rounded px-2.5 py-1.5 focus:ring-1 focus:ring-emerald-700 focus:outline-none">
+            </div>
+          </div>
+
+          <div class="pt-3 border-t space-y-2">
+            <div class="flex justify-between text-xs text-slate-600">
+              <span>Delivery Charges</span>
+              <span class="text-emerald-700 font-bold">FREE</span>
+            </div>
+            <div class="flex justify-between text-sm font-extrabold text-slate-900">
+              <span>Total Payable</span>
+              <span>₹{{ getCartTotal() }}</span>
+            </div>
+          </div>
+
+          <button ng-click="submitCheckout()"
+                  class="w-full py-2.5 bg-emerald-800 hover:bg-emerald-700 text-white rounded-lg font-bold text-sm shadow transition">
+            <i class="fa-solid fa-lock mr-1"></i> Place Order (Atomic Lock)
+          </button>
+          <div class="text-[10px] text-slate-400 text-center">
+            Executes ACID stock decrement & frozen price snapshot (FR-18, FR-19).
+          </div>
+        </div>
+      </div>
+
+      <!-- Order Confirmation Receipt Card -->
+      <div ng-if="orderSuccess" class="bg-emerald-50 border-2 border-emerald-600 p-6 rounded-2xl shadow-md text-center space-y-3">
+        <i class="fa-solid fa-circle-check text-4xl text-emerald-600"></i>
+        <h3 class="text-xl font-bold text-emerald-950">Order Placed Successfully!</h3>
+        <p class="text-sm text-emerald-800">
+          Your immutable order reference is:
+          <span class="font-mono font-bold bg-white px-2 py-1 rounded border border-emerald-300 text-emerald-950 text-base">
+            {{ orderSuccess.orderNumber }}
+          </span>
+        </p>
+        <p class="text-xs text-emerald-700">Stock has been locked atomically and dispatch instructions sent to the merchant.</p>
+        <div class="pt-3">
+          <button ng-click="orderSuccess = null; currentView = 'my-orders'; loadCustomerOrders()"
+                  class="px-4 py-2 bg-emerald-800 text-white text-xs font-bold rounded-lg hover:bg-emerald-700">
+            View in My Orders
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================================================================== -->
+    <!-- VIEW 3: CUSTOMER ORDER HISTORY (FR-23)                              -->
+    <!-- ==================================================================== -->
+    <div ng-if="currentView === 'my-orders'" class="space-y-6 max-w-4xl mx-auto">
+      <div class="border-b pb-4">
+        <h2 class="text-2xl font-bold text-slate-900"><i class="fa-solid fa-clock-rotate-left text-emerald-800 mr-2"></i> Purchasing History</h2>
+        <p class="text-xs text-slate-500">Track and inspect historical orders and delivery progress.</p>
+      </div>
+
+      <div class="space-y-4">
+        <div ng-repeat="o in customerOrders" class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between border-b pb-3 text-xs">
+            <div>
+              <span class="font-bold text-slate-900 text-sm font-mono">{{ o.orderNumber }}</span>
+              <span class="text-slate-400 block">{{ o.createdAt | date:'medium' }}</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="px-2.5 py-1 rounded-full font-bold uppercase text-[11px]"
+                    ng-class="{
+                      'bg-amber-100 text-amber-800': o.orderStatus === 'PENDING',
+                      'bg-blue-100 text-blue-800': o.orderStatus === 'CONFIRMED' || o.orderStatus === 'PROCESSING',
+                      'bg-purple-100 text-purple-800': o.orderStatus === 'SHIPPED',
+                      'bg-emerald-100 text-emerald-800': o.orderStatus === 'DELIVERED',
+                      'bg-rose-100 text-rose-800': o.orderStatus === 'CANCELLED'
+                    }">
+                {{ o.orderStatus }}
+              </span>
+              <button ng-if="o.orderStatus === 'PENDING' || o.orderStatus === 'CONFIRMED'"
+                      ng-click="cancelCustomerOrder(o.orderNumber)"
+                      class="text-xs text-rose-600 hover:underline">
+                Cancel Order
+              </button>
+            </div>
+          </div>
+
+          <!-- Frozen Items Snapshot (FR-18) -->
+          <div class="space-y-2 text-xs">
+            <div ng-repeat="item in o.items" class="flex justify-between items-center text-slate-700">
+              <span>{{ item.productName }} &times; {{ item.quantity }}</span>
+              <span class="font-mono font-semibold">₹{{ item.subtotal }}</span>
+            </div>
+          </div>
+
+          <div class="pt-3 border-t flex justify-between items-center text-xs">
+            <span class="text-slate-500">Shipping to: <strong>{{ o.shippingName }}</strong> ({{ o.shippingPhone }})</span>
+            <span class="text-sm font-extrabold text-emerald-950">Total: ₹{{ o.totalAmount }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div ng-if="customerOrders.length === 0" class="text-center py-12 bg-white rounded-xl border border-dashed border-slate-300">
+        <i class="fa-solid fa-box-open text-4xl text-slate-300 mb-2"></i>
+        <h4 class="font-bold text-slate-700">No orders placed yet</h4>
+      </div>
+    </div>
+
+    <!-- ==================================================================== -->
+    <!-- VIEW 4: MERCHANT MANAGEMENT CONSOLE (FR-32 to FR-35, FR-24)          -->
+    <!-- ==================================================================== -->
+    <div ng-if="currentView === 'merchant'" class="space-y-6">
+      
+      <!-- Top Title Strip -->
+      <div class="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+        <div>
+          <h2 class="text-2xl font-bold text-slate-900"><i class="fa-solid fa-chart-pie text-emerald-800 mr-2"></i> Merchant Operational Dashboard</h2>
+          <p class="text-xs text-slate-500">Inventory control, fulfillment tracking, and AI product copywriting copilot.</p>
+        </div>
+        <div class="flex gap-2">
+          <a href="/api/merchant/analytics/export-csv" target="_blank"
+             class="px-3 py-1.5 bg-slate-800 text-white rounded-lg text-xs font-semibold hover:bg-slate-700 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-file-csv"></i> Export CSV Manifest (FR-35)
+          </a>
+          <button ng-click="openProductModal()"
+                  class="px-3.5 py-1.5 bg-emerald-800 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 transition flex items-center gap-1.5">
+            <i class="fa-solid fa-plus"></i> Add New Formulation
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Metrics Row (FR-32) -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-slate-500 font-bold uppercase">Gross Revenue</div>
+          <div class="text-2xl font-extrabold text-emerald-950 mt-1">₹{{ merchantMetrics.totalGrossRevenue || 0 }}</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-slate-500 font-bold uppercase">Completed Orders</div>
+          <div class="text-2xl font-extrabold text-blue-900 mt-1">{{ merchantMetrics.totalCompletedOrders || 0 }} / {{ merchantMetrics.totalOrders || 0 }}</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-slate-500 font-bold uppercase">Active Customers</div>
+          <div class="text-2xl font-extrabold text-purple-900 mt-1">{{ merchantMetrics.activeCustomersCount || 0 }}</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-slate-500 font-bold uppercase">Average Order Value</div>
+          <div class="text-2xl font-extrabold text-amber-900 mt-1">₹{{ merchantMetrics.averageOrderValue || 0 }}</div>
+        </div>
+      </div>
+
+      <!-- Low Stock Warning Alert Strip (FR-33) -->
+      <div ng-if="merchantMetrics.lowStockItemCount > 0"
+           class="bg-rose-50 border-l-4 border-rose-600 p-4 rounded-r-xl flex items-center justify-between text-xs text-rose-900">
+        <div class="flex items-center gap-3">
+          <i class="fa-solid fa-triangle-exclamation text-rose-600 text-lg"></i>
+          <div>
+            <strong class="font-bold">Low Inventory Alert (FR-33):</strong>
+            <span> {{ merchantMetrics.lowStockItemCount }} catalog item(s) are below the 5-unit threshold. Restock recommended immediately.</span>
+          </div>
+        </div>
+        <div class="font-mono font-bold text-rose-700">
+          <span ng-repeat="item in merchantMetrics.lowStockProducts" class="bg-white px-2 py-0.5 rounded border border-rose-200 mr-1">
+            {{ item.name }} ({{ item.stockQuantity }})
+          </span>
+        </div>
+      </div>
+
+      <!-- Catalog Management Table (FR-09 to FR-12) -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 border-b border-slate-200 flex justify-between items-center">
+          <h3 class="font-bold text-slate-900 text-sm">Dispensary Botanical Catalog</h3>
+          <span class="text-xs text-slate-500">{{ merchantProducts.length }} items registered</span>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-700">
+            <thead class="bg-slate-50 text-slate-600 font-bold border-b">
+              <tr>
+                <th class="p-3">Product Name</th>
+                <th class="p-3">Category</th>
+                <th class="p-3">Form</th>
+                <th class="p-3">Dosha</th>
+                <th class="p-3">Price</th>
+                <th class="p-3">Stock</th>
+                <th class="p-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr ng-repeat="p in merchantProducts" class="hover:bg-slate-50">
+                <td class="p-3 font-semibold text-slate-900">{{ p.name }}</td>
+                <td class="p-3">{{ p.category }}</td>
+                <td class="p-3"><span class="bg-slate-100 px-2 py-0.5 rounded">{{ p.classicalForm }}</span></td>
+                <td class="p-3">{{ p.doshaSuitability }}</td>
+                <td class="p-3 font-mono font-bold">₹{{ p.price }}</td>
+                <td class="p-3">
+                  <span ng-class="{'text-rose-600 font-bold': p.stockQuantity < 5, 'text-emerald-700': p.stockQuantity >= 5}">
+                    {{ p.stockQuantity }} units
+                  </span>
+                </td>
+                <td class="p-3 text-right space-x-2">
+                  <button ng-click="openProductModal(p)" class="text-emerald-800 hover:underline">Edit</button>
+                  <button ng-click="deleteProduct(p.id)" class="text-rose-600 hover:underline">Archive</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Order Fulfillment Pipeline (FR-21, FR-34) -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+          <h3 class="font-bold text-slate-900 text-sm">Order Fulfillment Console (FR-21)</h3>
+          
+          <!-- Order Filter -->
+          <div class="flex gap-2 text-xs">
+            <select ng-model="merchantOrderFilter.status" ng-change="filterMerchantOrders()"
+                    class="border border-slate-300 rounded px-2 py-1 text-slate-700">
+              <option value="">All Statuses</option>
+              <option value="PENDING">PENDING</option>
+              <option value="CONFIRMED">CONFIRMED</option>
+              <option value="PROCESSING">PROCESSING</option>
+              <option value="SHIPPED">SHIPPED</option>
+              <option value="DELIVERED">DELIVERED</option>
+              <option value="CANCELLED">CANCELLED</option>
+            </select>
+            <input type="text" ng-model="merchantOrderFilter.keyword" ng-change="filterMerchantOrders()"
+                   placeholder="Search order # or name"
+                   class="border border-slate-300 rounded px-2 py-1 text-slate-700">
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-700">
+            <thead class="bg-slate-50 text-slate-600 font-bold border-b">
+              <tr>
+                <th class="p-3">Order Number</th>
+                <th class="p-3">Recipient</th>
+                <th class="p-3">Amount</th>
+                <th class="p-3">Current Status</th>
+                <th class="p-3 text-right">Advance Lifecycle State</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr ng-repeat="o in merchantOrders">
+                <td class="p-3 font-mono font-bold">{{ o.orderNumber }}</td>
+                <td class="p-3">{{ o.shippingName }}<br><span class="text-[10px] text-slate-400">{{ o.shippingPhone }}</span></td>
+                <td class="p-3 font-mono font-bold">₹{{ o.totalAmount }}</td>
+                <td class="p-3">
+                  <span class="px-2 py-0.5 rounded font-bold text-[10px]"
+                        ng-class="{
+                          'bg-amber-100 text-amber-800': o.orderStatus === 'PENDING',
+                          'bg-blue-100 text-blue-800': o.orderStatus === 'CONFIRMED' || o.orderStatus === 'PROCESSING',
+                          'bg-purple-100 text-purple-800': o.orderStatus === 'SHIPPED',
+                          'bg-emerald-100 text-emerald-800': o.orderStatus === 'DELIVERED',
+                          'bg-rose-100 text-rose-800': o.orderStatus === 'CANCELLED'
+                        }">
+                    {{ o.orderStatus }}
+                  </span>
+                </td>
+                <td class="p-3 text-right space-x-1">
+                  <button ng-if="o.orderStatus === 'PENDING'" ng-click="updateOrderStatus(o, 'CONFIRMED')" class="px-2 py-1 bg-blue-700 text-white rounded text-[11px]">Confirm</button>
+                  <button ng-if="o.orderStatus === 'CONFIRMED'" ng-click="updateOrderStatus(o, 'PROCESSING')" class="px-2 py-1 bg-indigo-700 text-white rounded text-[11px]">Process</button>
+                  <button ng-if="o.orderStatus === 'PROCESSING'" ng-click="updateOrderStatus(o, 'SHIPPED')" class="px-2 py-1 bg-purple-700 text-white rounded text-[11px]">Ship</button>
+                  <button ng-if="o.orderStatus === 'SHIPPED'" ng-click="updateOrderStatus(o, 'DELIVERED')" class="px-2 py-1 bg-emerald-700 text-white rounded text-[11px]">Deliver</button>
+                  <button ng-if="o.orderStatus !== 'DELIVERED' && o.orderStatus !== 'CANCELLED'" ng-click="updateOrderStatus(o, 'CANCELLED')" class="px-2 py-1 bg-rose-700 text-white rounded text-[11px]">Cancel & Restock</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================================================================== -->
+    <!-- VIEW 5: PLATFORM ADMINISTRATION CONSOLE (FR-36 to FR-41)             -->
+    <!-- ==================================================================== -->
+    <div ng-if="currentView === 'admin'" class="space-y-6">
+      <div class="border-b pb-4">
+        <h2 class="text-2xl font-bold text-slate-900"><i class="fa-solid fa-shield-halved text-purple-800 mr-2"></i> Central Platform Governance</h2>
+        <p class="text-xs text-slate-500">Statutory botanical advertising compliance, tenant lifecycle, and append-only audit logging.</p>
+      </div>
+
+      <!-- Macro Telemetry Cards (FR-39) -->
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm text-center">
+          <div class="text-[10px] text-slate-400 font-bold uppercase">Total Tenants</div>
+          <div class="text-2xl font-bold text-purple-900 mt-1">{{ adminTelemetry.totalBusinesses || 0 }}</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm text-center">
+          <div class="text-[10px] text-slate-400 font-bold uppercase">Active Stores</div>
+          <div class="text-2xl font-bold text-emerald-700 mt-1">{{ adminTelemetry.activeStorefronts || 0 }}</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm text-center">
+          <div class="text-[10px] text-slate-400 font-bold uppercase">Total Orders</div>
+          <div class="text-2xl font-bold text-blue-900 mt-1">{{ adminTelemetry.totalOrders || 0 }}</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm text-center">
+          <div class="text-[10px] text-slate-400 font-bold uppercase">Platform Users</div>
+          <div class="text-2xl font-bold text-slate-800 mt-1">{{ adminTelemetry.totalUsers || 0 }}</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm text-center">
+          <div class="text-[10px] text-slate-400 font-bold uppercase">AI Copilot Calls</div>
+          <div class="text-2xl font-bold text-amber-700 mt-1">{{ adminTelemetry.totalAiRequests || 0 }}</div>
+        </div>
+      </div>
+
+      <!-- Tenant Directory (FR-36, FR-37) -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <h3 class="font-bold text-sm text-slate-900">Tenant Business Registry</h3>
+        <table class="w-full text-left text-xs text-slate-700">
+          <thead class="bg-slate-50 font-bold border-b">
+            <tr>
+              <th class="p-2.5">Business Name</th>
+              <th class="p-2.5">Slug</th>
+              <th class="p-2.5">Contact</th>
+              <th class="p-2.5">Status</th>
+              <th class="p-2.5 text-right">Moderation Override</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr ng-repeat="t in adminTenants">
+              <td class="p-2.5 font-bold">{{ t.name }}</td>
+              <td class="p-2.5 font-mono text-slate-500">/store/{{ t.slug }}</td>
+              <td class="p-2.5">{{ t.contactEmail }}</td>
+              <td class="p-2.5">
+                <span class="px-2 py-0.5 rounded font-bold text-[10px]"
+                      ng-class="t.storeStatus === 'PUBLISHED' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'">
+                  {{ t.storeStatus }}
+                </span>
+              </td>
+              <td class="p-2.5 text-right">
+                <button ng-click="toggleTenantStatus(t)"
+                        class="px-2.5 py-1 rounded text-[11px] font-bold"
+                        ng-class="t.storeStatus === 'PUBLISHED' ? 'bg-rose-700 text-white' : 'bg-emerald-700 text-white'">
+                  {{ t.storeStatus === 'PUBLISHED' ? 'Suspend Tenant' : 'Reactivate Tenant' }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Immutable Activity Log (FR-40 & Section 3.9) -->
+      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <h3 class="font-bold text-sm text-slate-900">Immutable Audit Trail (Section 3.9 Non-Repudiation)</h3>
+        <div class="overflow-x-auto max-h-60 overflow-y-auto">
+          <table class="w-full text-left text-[11px] text-slate-700">
+            <thead class="bg-slate-50 font-bold border-b sticky top-0">
+              <tr>
+                <th class="p-2">Timestamp</th>
+                <th class="p-2">Action</th>
+                <th class="p-2">Target</th>
+                <th class="p-2">Details</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+              <tr ng-repeat="log in adminLogs">
+                <td class="p-2 font-mono text-slate-500">{{ log.createdAt | date:'short' }}</td>
+                <td class="p-2 font-bold text-purple-900">{{ log.action }}</td>
+                <td class="p-2">{{ log.targetType }} #{{ log.targetId }}</td>
+                <td class="p-2">{{ log.details }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================================================================== -->
+  <!-- FLOATING AI STOREFRONT CHAT ASSISTANT (FR-27 to FR-29)               -->
+  <!-- ==================================================================== -->
+  <div class="fixed bottom-5 right-5 z-50">
+    <!-- Chat Bubble Trigger -->
+    <button ng-click="chatOpen = !chatOpen"
+            class="w-14 h-14 rounded-full bg-emerald-800 hover:bg-emerald-700 text-white shadow-2xl flex items-center justify-center text-xl transition-transform hover:scale-105">
+      <i class="fa-solid" ng-class="chatOpen ? 'fa-xmark' : 'fa-robot'"></i>
+    </button>
+
+    <!-- Chat Drawer -->
+    <div ng-if="chatOpen"
+         class="absolute bottom-16 right-0 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col fade-in"
+         style="height: 480px;">
+      
+      <!-- Drawer Header -->
+      <div class="bg-emerald-950 text-white p-3.5 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-leaf text-emerald-400"></i>
+          <div>
+            <div class="font-bold text-xs">AyurvedaCare AI Assistant</div>
+            <div class="text-[10px] text-emerald-300">Grounded in {{ activeStore.name }} Policies</div>
+          </div>
+        </div>
+        <button ng-click="chatOpen = false" class="text-emerald-300 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <!-- Messages Pane -->
+      <div class="flex-1 p-3 overflow-y-auto space-y-2.5 text-xs">
+        <div ng-repeat="m in chatMessages" class="flex flex-col" ng-class="m.sender === 'user' ? 'items-end' : 'items-start'">
+          <div class="p-2.5 rounded-xl max-w-[85%]"
+               ng-class="m.sender === 'user' ? 'chat-bubble-user' : (m.isRefusal ? 'bg-amber-100 text-amber-950 border border-amber-300' : 'chat-bubble-bot')">
+            <div ng-if="m.isRefusal" class="font-bold text-[10px] text-amber-800 mb-1 flex items-center gap-1">
+              <i class="fa-solid fa-user-doctor"></i> Medical Disclaimer Guard (FR-28)
+            </div>
+            <span>{{ m.text }}</span>
+          </div>
+        </div>
+        <div ng-if="chatLoading" class="text-slate-400 text-[11px] italic">
+          <i class="fa-solid fa-spinner fa-spin mr-1"></i> AI is searching catalog and store policies...
+        </div>
+      </div>
+
+      <!-- Message Input -->
+      <form ng-submit="sendChatMessage()" class="p-2 border-t border-slate-200 flex gap-2 bg-slate-50">
+        <input type="text" ng-model="chatInput" placeholder="Ask about shipping, ingredients..."
+               class="flex-1 text-xs border border-slate-300 rounded-lg px-3 py-2 focus:ring-1 focus:ring-emerald-700 focus:outline-none">
+        <button type="submit" class="px-3 py-2 bg-emerald-800 text-white rounded-lg text-xs font-bold hover:bg-emerald-700">
+          <i class="fa-solid fa-paper-plane"></i>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL: PRODUCT EDIT / CREATE (FR-09, FR-10)                          -->
+  <!-- ==================================================================== -->
+  <div ng-if="showProductModal" class="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-bold text-slate-900 text-base">
+          {{ editingProductId ? 'Edit Formulation' : 'Create Botanical Product' }}
+        </h3>
+        <button ng-click="showProductModal = false" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Formulation Name</label>
+          <input type="text" ng-model="productForm.name" class="w-full border rounded px-2.5 py-1.5 focus:ring-1 focus:ring-emerald-700 focus:outline-none">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Category</label>
+            <input type="text" ng-model="productForm.category" class="w-full border rounded px-2.5 py-1.5 focus:ring-1 focus:ring-emerald-700 focus:outline-none">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Classical Form (FR-10)</label>
+            <select ng-model="productForm.classicalForm" class="w-full border rounded px-2.5 py-1.5 bg-white focus:outline-none">
+              <option value="Churna">Churna</option>
+              <option value="Vati">Vati</option>
+              <option value="Asava">Asava</option>
+              <option value="Taila">Taila</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Price (₹)</label>
+            <input type="number" step="0.01" ng-model="productForm.price" class="w-full border rounded px-2.5 py-1.5 focus:ring-1 focus:ring-emerald-700 focus:outline-none">
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Stock Quantity</label>
+            <input type="number" ng-model="productForm.stockQuantity" class="w-full border rounded px-2.5 py-1.5 focus:ring-1 focus:ring-emerald-700 focus:outline-none">
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Dosha Suitability</label>
+          <input type="text" ng-model="productForm.doshaSuitability" placeholder="e.g. Tridoshic, Vata, Pitta, Kapha" class="w-full border rounded px-2.5 py-1.5 focus:ring-1 focus:ring-emerald-700 focus:outline-none">
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Botanical Ingredients (Botanical Names)</label>
+          <input type="text" ng-model="productForm.botanicalIngredients" placeholder="e.g. Withania somnifera, Emblica officinalis" class="w-full border rounded px-2.5 py-1.5 focus:ring-1 focus:ring-emerald-700 focus:outline-none">
+        </div>
+
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="font-bold text-slate-700">Product Description</label>
+            <button type="button" ng-click="showAiModal = true; aiPrompt.productName = productForm.name; aiPrompt.botanicalIngredients = productForm.botanicalIngredients"
+                    class="text-[11px] text-amber-700 hover:text-amber-800 font-bold flex items-center gap-1">
+              <i class="fa-solid fa-wand-magic-sparkles"></i> AI Copilot Draft (FR-24)
+            </button>
+          </div>
+          <textarea ng-model="productForm.description" rows="3" class="w-full border rounded px-2.5 py-1.5 focus:ring-1 focus:ring-emerald-700 focus:outline-none"></textarea>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t flex justify-end gap-2">
+        <button ng-click="showProductModal = false" class="px-3 py-1.5 border rounded text-xs">Cancel</button>
+        <button ng-click="saveProduct()" class="px-4 py-1.5 bg-emerald-800 text-white rounded text-xs font-bold hover:bg-emerald-700">Save Product</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL: AI PRODUCT DESCRIPTION COPILOT (FR-24 to FR-26)               -->
+  <!-- ==================================================================== -->
+  <div ng-if="showAiModal" class="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+      <div class="flex justify-between items-center border-b pb-2">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-wand-magic-sparkles text-amber-600"></i>
+          <h3 class="font-bold text-slate-900 text-base">AI Product Copywriting Copilot</h3>
+        </div>
+        <button ng-click="showAiModal = false" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Product Formulation Name</label>
+          <input type="text" ng-model="aiPrompt.productName" class="w-full border rounded px-2.5 py-1.5 focus:outline-none">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Botanical Herbs & Extracts</label>
+          <input type="text" ng-model="aiPrompt.botanicalIngredients" placeholder="e.g. Ashwagandha root 500mg, Pippali" class="w-full border rounded px-2.5 py-1.5 focus:outline-none">
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Traditional Wellbeing Benefits</label>
+          <input type="text" ng-model="aiPrompt.keyBenefits" placeholder="e.g. Stress balance, daily stamina, sleep tranquility" class="w-full border rounded px-2.5 py-1.5 focus:outline-none">
+        </div>
+
+        <button ng-click="generateAIDescription()" ng-disabled="aiLoading"
+                class="w-full py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg transition flex items-center justify-center gap-2">
+          <i class="fa-solid" ng-class="aiLoading ? 'fa-spinner fa-spin' : 'fa-bolt'"></i>
+          <span>{{ aiLoading ? 'Generating Compliant Draft...' : 'Generate Description Draft' }}</span>
+        </button>
+
+        <div ng-if="aiResult" class="mt-3 p-3 bg-slate-50 border rounded-lg space-y-2">
+          <div class="font-bold text-slate-700 flex items-center justify-between">
+            <span>Generated Marketing Draft:</span>
+            <span class="text-[10px] bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-mono">Human Review Required (FR-25)</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">{{ aiResult.generatedDescription }}</p>
+          <button ng-click="applyAIDescription()"
+                  class="w-full py-1.5 bg-emerald-800 hover:bg-emerald-700 text-white rounded font-bold text-xs mt-2">
+            Accept & Load into Product Form
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL: USER AUTHENTICATION (FR-01 to FR-04)                          -->
+  <!-- ==================================================================== -->
+  <div ng-if="showAuthModal" class="fixed inset-0 bg-slate-900/60 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-bold text-slate-900 text-base">
+          {{ authForm.isRegister ? 'Register for AyurvedaCare' : 'Sign in to Your Account' }}
+        </h3>
+        <button ng-click="showAuthModal = false" class="text-slate-400 hover:text-slate-700"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <form ng-submit="submitAuth()" class="space-y-3 text-xs">
+        <div ng-if="authForm.isRegister">
+          <label class="block font-bold text-slate-700 mb-1">Full Legal Name</label>
+          <input type="text" ng-model="authForm.name" required class="w-full border rounded px-2.5 py-1.5 focus:outline-none">
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Email Address</label>
+          <input type="email" ng-model="authForm.email" required class="w-full border rounded px-2.5 py-1.5 focus:outline-none">
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Password</label>
+          <input type="password" ng-model="authForm.password" required class="w-full border rounded px-2.5 py-1.5 focus:outline-none">
+        </div>
+
+        <div ng-if="authForm.isRegister">
+          <label class="block font-bold text-slate-700 mb-1">Account Role</label>
+          <select ng-model="authForm.role" class="w-full border rounded px-2.5 py-1.5 bg-white focus:outline-none">
+            <option value="CUSTOMER">Customer / Consumer</option>
+            <option value="BUSINESS_OWNER">Ayurvedic Merchant / Business Owner</option>
+          </select>
+        </div>
+
+        <div ng-if="authForm.isRegister && authForm.role === 'BUSINESS_OWNER'" class="space-y-2 p-2.5 bg-emerald-50 rounded border border-emerald-200">
+          <div>
+            <label class="block font-bold text-emerald-900 mb-1">Dispensary / Business Name</label>
+            <input type="text" ng-model="authForm.businessName" placeholder="e.g. Veda Herbals" class="w-full border rounded px-2.5 py-1.5 bg-white focus:outline-none">
+          </div>
+          <div>
+            <label class="block font-bold text-emerald-900 mb-1">Store URL Slug (FR-07)</label>
+            <input type="text" ng-model="authForm.businessSlug" placeholder="veda-herbals" class="w-full border rounded px-2.5 py-1.5 bg-white focus:outline-none">
+          </div>
+        </div>
+
+        <button type="submit" class="w-full py-2 bg-emerald-800 hover:bg-emerald-700 text-white font-bold rounded-lg transition">
+          {{ authForm.isRegister ? 'Complete Registration' : 'Sign In' }}
+        </button>
+
+        <div class="text-center text-[11px] text-slate-500 pt-2">
+          <span ng-if="!authForm.isRegister">
+            New to AyurvedaCare? <a href="#" ng-click="authForm.isRegister = true" class="text-emerald-800 font-bold hover:underline">Create an account</a>
+          </span>
+          <span ng-if="authForm.isRegister">
+            Already registered? <a href="#" ng-click="authForm.isRegister = false" class="text-emerald-800 font-bold hover:underline">Sign in</a>
+          </span>
+        </div>
+
+        <div class="pt-3 border-t text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded">
+          <strong>Demo Seed Accounts:</strong><br>
+          Admin: <code>admin@ayurvedacare.com</code> / <code>Admin@12345</code><br>
+          Merchant: <code>merchant@keralaherbals.com</code> / <code>Merchant@12345</code><br>
+          Customer: <code>customer@gmail.com</code> / <code>Customer@12345</code>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="bg-emerald-950 text-emerald-400 text-xs py-6 mt-12 border-t border-emerald-900">
+    <div class="max-w-7xl mx-auto px-4 flex flex-wrap justify-between items-center gap-4">
+      <div>
+        <p class="font-bold text-white">AyurvedaCare Multi-Tenant E-Commerce Platform</p>
+        <p class="text-[11px] text-emerald-300/80">IEEE Std 830-1998 Conforming Specification &bull; Spring Boot + SQLite + AngularJS</p>
+      </div>
+      <div class="text-[11px] text-emerald-400/80">
+        Multi-Tenant Boundary Isolation Guaranteed &bull; Atomic Inventory Concurrency Protected
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>

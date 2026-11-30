@@ -1,0 +1,23 @@
+version: '3.8'
+
+services:
+  ayurvedacare-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ayurvedacare:latest
+    container_name: ayurvedacare-prod
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - DB_URL=jdbc:sqlite:/app/data/ayurvedacare.db
+      - JWT_SECRET=ProdSecretKeyMustBeChangedInProductionEnvironment1234567890
+      - CORS_ALLOWED_ORIGINS=*
+    volumes:
+      - ayurveda-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  ayurveda-data:
+    driver: local

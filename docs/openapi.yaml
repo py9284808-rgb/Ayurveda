@@ -1,0 +1,363 @@
+openapi: 3.0.3
+info:
+  title: AyurvedaCare API Specification
+  description: >
+    Enterprise REST API for AyurvedaCare Multi-Tenant AI-Augmented E-Commerce Platform.
+    Strictly conforms to IEEE-SRS-AYUR-2026-V1.0 specifications.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080/api
+    description: Local Spring Boot API Gateway
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [name, email, password, role]
+      properties:
+        name:
+          type: string
+          example: Acharya Dev
+        email:
+          type: string
+          format: email
+          example: merchant@keralaherbals.com
+        password:
+          type: string
+          minLength: 8
+          example: Secret@12345
+        role:
+          type: string
+          enum: [CUSTOMER, BUSINESS_OWNER]
+          example: BUSINESS_OWNER
+        businessName:
+          type: string
+          description: Required if role is BUSINESS_OWNER
+          example: Kerala Ayurveda & Herbals
+        businessSlug:
+          type: string
+          description: Unique URL identifier
+          example: kerala-ayurveda
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: merchant@keralaherbals.com
+        password:
+          type: string
+          example: Secret@12345
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        userId:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+        businessId:
+          type: integer
+          nullable: true
+        businessSlug:
+          type: string
+          nullable: true
+
+    ProductDto:
+      type: object
+      required: [name, category, price, stockQuantity]
+      properties:
+        id:
+          type: integer
+        businessId:
+          type: integer
+        name:
+          type: string
+          example: Triphala Churna Organic
+        description:
+          type: string
+          example: Authentic classical bowel regulator and digestive cleanser.
+        category:
+          type: string
+          example: Digestive Health
+        price:
+          type: number
+          format: double
+          example: 299.00
+        stockQuantity:
+          type: integer
+          example: 45
+        sku:
+          type: string
+          example: AYUR-TRIPH-001
+        images:
+          type: array
+          items:
+            type: string
+        classicalForm:
+          type: string
+          enum: [Churna, Vati, Asava, Taila, Other]
+          example: Churna
+        doshaSuitability:
+          type: string
+          example: Tridoshic (Vata, Pitta, Kapha)
+        botanicalIngredients:
+          type: string
+          example: Amalaki (Emblica officinalis), Haritaki, Bibhitaki
+        isPublished:
+          type: boolean
+          default: true
+        isArchived:
+          type: boolean
+          default: false
+
+    CheckoutItemDto:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId:
+          type: integer
+          example: 1
+        quantity:
+          type: integer
+          minimum: 1
+          example: 2
+
+    CheckoutRequest:
+      type: object
+      required: [businessId, shippingName, shippingAddress, shippingPhone, items]
+      properties:
+        businessId:
+          type: integer
+          description: Strict Single-Tenant Cart Guard target
+          example: 1
+        shippingName:
+          type: string
+          example: Priya Sharma
+        shippingAddress:
+          type: string
+          example: 104 Blossom Heights, MG Road, Bengaluru, 560001
+        shippingPhone:
+          type: string
+          example: "+91-9876543210"
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckoutItemDto'
+
+    OrderResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+        orderNumber:
+          type: string
+          example: ORD-2026-1001
+        businessId:
+          type: integer
+        businessName:
+          type: string
+        totalAmount:
+          type: number
+        orderStatus:
+          type: string
+          enum: [PENDING, CONFIRMED, PROCESSING, SHIPPED, DELIVERED, CANCELLED]
+        createdAt:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              productId:
+                type: integer
+              productName:
+                type: string
+              unitPrice:
+                type: number
+              quantity:
+                type: integer
+              subtotal:
+                type: number
+
+    AIDescriptionRequest:
+      type: object
+      required: [productName, botanicalIngredients, keyBenefits]
+      properties:
+        productName:
+          type: string
+          example: Ashwagandha Root Extract
+        botanicalIngredients:
+          type: string
+          example: Withania somnifera 500mg
+        keyBenefits:
+          type: string
+          example: Stress resistance, cortisol management, cognitive vigor
+
+    AIChatRequest:
+      type: object
+      required: [businessSlug, message]
+      properties:
+        businessSlug:
+          type: string
+          example: kerala-ayurveda
+        message:
+          type: string
+          example: "What is your shipping policy and return window?"
+
+    AIChatResponse:
+      type: object
+      properties:
+        response:
+          type: string
+        disclaimerAppended:
+          type: boolean
+        refusedDueToMedicalInquiry:
+          type: boolean
+
+paths:
+  /auth/register:
+    post:
+      summary: User & Tenant Registration (FR-01, FR-06)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+
+  /auth/login:
+    post:
+      summary: Authentication & JWT Generation (FR-02, FR-03)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+
+  /storefront/{slug}:
+    get:
+      summary: Public Tenant Storefront Metadata (FR-07, FR-08)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Storefront found
+
+  /storefront/{slug}/products:
+    get:
+      summary: Public Categorized Product Exploration & Search (FR-09, FR-10)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: query
+          in: query
+          schema:
+            type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: dosha
+          in: query
+          schema:
+            type: string
+        - name: classicalForm
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of products
+
+  /orders/checkout:
+    post:
+      summary: Transactional Checkout with Atomic Stock Decrement (FR-16 to FR-20)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutRequest'
+      responses:
+        '201':
+          description: Order created with point-in-time price snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '400':
+          description: Multi-tenant cart violation or invalid payload
+        '409':
+          description: Insufficient inventory conflict
+
+  /ai/generate-description:
+    post:
+      summary: AI Product Copy Generation with Guardrails (FR-24 to FR-26)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AIDescriptionRequest'
+      responses:
+        '200':
+          description: Generated product description with disclaimer
+
+  /ai/storefront-chat:
+    post:
+      summary: Grounded Customer Support Chat Assistant with Medical Refusal Guard (FR-27 to FR-29)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AIChatRequest'
+      responses:
+        '200':
+          description: Chat reply adhering to statutory guardrails
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIChatResponse'

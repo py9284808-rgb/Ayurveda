@@ -1,0 +1,5 @@
+.tools/
+backend/target/
+.git/
+.DS_Store
+*.db
